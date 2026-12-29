@@ -33,21 +33,18 @@ export function TenueApp() {
   }
 
   if (phase !== "open") {
-    return (
-      <Gate
-        phase={phase}
-        onOpen={() => setPhase("open")}
-      />
-    )
+    return <Gate phase={phase} onOpen={() => setPhase("open")} />
   }
 
   return <Book onLock={closeBook} />
 }
 
 function Gate({ phase, onOpen }: { phase: Phase; onOpen: () => void }) {
-  const phraseId = useId()
+  const nameId = useId()
+  const passwordId = useId()
   const confirmId = useId()
-  const [phrase, setPhrase] = useState("")
+  const [username, setUsername] = useState("")
+  const [password, setPassword] = useState("")
   const [confirm, setConfirm] = useState("")
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
@@ -56,13 +53,18 @@ function Gate({ phase, onOpen }: { phase: Phase; onOpen: () => void }) {
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (busy) return
-    const secret = phrase.trim()
+    const name = username.trim()
+    const secret = password.trim()
+    if (!name) {
+      setError("Indiquez un nom d'utilisateur.")
+      return
+    }
     if (secret.length < 8) {
-      setError("Huit caractères au minimum.")
+      setError("Huit caractères au minimum pour le mot de passe.")
       return
     }
     if (creating && secret !== confirm.trim()) {
-      setError("Les deux phrases diffèrent.")
+      setError("Les deux mots de passe diffèrent.")
       return
     }
     setBusy(true)
@@ -70,17 +72,22 @@ function Gate({ phase, onOpen }: { phase: Phase; onOpen: () => void }) {
     await new Promise((resolve) => setTimeout(resolve, 0))
     try {
       if (creating) {
-        await createVault(secret, initialBook)
+        await createVault(name, secret, initialBook)
         useBook.setState({ ...initialBook, notice: "" })
       } else {
-        const snapshot = await openVault(secret)
+        const snapshot = await openVault(name, secret)
         useBook.getState().replaceBook(snapshot)
       }
-      setPhrase("")
+      setUsername("")
+      setPassword("")
       setConfirm("")
       onOpen()
     } catch {
-      setError(creating ? "Le livre n'a pas pu être chiffré." : "Cette phrase n'ouvre pas le livre.")
+      setError(
+        creating
+          ? "Le livre n'a pas pu être chiffré."
+          : "Ce nom ou ce mot de passe n'ouvre pas le livre.",
+      )
       setBusy(false)
     }
   }
@@ -93,24 +100,36 @@ function Gate({ phase, onOpen }: { phase: Phase; onOpen: () => void }) {
           {phase === "boot"
             ? "Ouverture…"
             : creating
-              ? "Posez une phrase pour chiffrer ce livre. Elle n'est pas enregistrée. Sans elle, les lignes restent illisibles."
-              : "Ce livre est chiffré dans cet onglet. La phrase n'est pas enregistrée ici."}
+              ? "Choisissez un nom d'utilisateur et un mot de passe pour chiffrer ce livre. Ils ne sont pas enregistrés. Sans eux, les lignes restent illisibles."
+              : "Ce livre est chiffré dans cet onglet. Le nom et le mot de passe ne sont pas enregistrés ici."}
         </p>
         {phase === "boot" ? null : (
           <form className="mt-8 flex max-w-sm flex-col gap-4" onSubmit={submit}>
-            <Field id={phraseId} label="Phrase">
+            <Field id={nameId} label="Nom d'utilisateur">
               <input
-                id={phraseId}
+                id={nameId}
+                className={fieldClass}
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                value={username}
+                disabled={busy}
+                onChange={(event) => setUsername(event.target.value)}
+              />
+            </Field>
+            <Field id={passwordId} label="Mot de passe">
+              <input
+                id={passwordId}
                 className={fieldClass}
                 type="password"
                 autoComplete={creating ? "new-password" : "current-password"}
-                value={phrase}
+                value={password}
                 disabled={busy}
-                onChange={(event) => setPhrase(event.target.value)}
+                onChange={(event) => setPassword(event.target.value)}
               />
             </Field>
             {creating ? (
-              <Field id={confirmId} label="Même phrase">
+              <Field id={confirmId} label="Même mot de passe">
                 <input
                   id={confirmId}
                   className={fieldClass}
@@ -128,8 +147,8 @@ function Gate({ phase, onOpen }: { phase: Phase; onOpen: () => void }) {
             </button>
             <p className="text-sm text-muted">
               {creating
-                ? "Une autre personne qui ouvre le lien ne voit pas ce livre. Phrase perdue: les lignes de cet onglet sont perdues."
-                : "Fermer l'onglet efface le livre chiffré. Phrase perdue: il ne se rouvre pas."}
+                ? "Une autre personne qui ouvre le lien ne voit pas ce livre. Mot de passe perdu: les lignes de cet onglet sont perdues."
+                : "Fermer l'onglet efface le livre chiffré. Mot de passe perdu: il ne se rouvre pas."}
             </p>
           </form>
         )}

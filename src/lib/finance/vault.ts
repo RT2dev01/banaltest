@@ -62,21 +62,21 @@ export function lockVault() {
   writeGen += 1
 }
 
-export async function createVault(passphrase: string, snapshot: BookSnapshot) {
+export async function createVault(username: string, password: string, snapshot: BookSnapshot) {
   const nextSalt = crypto.getRandomValues(new Uint8Array(16))
-  const nextKey = await derive(passphrase, nextSalt, KDF)
+  const nextKey = await derive(password, username, nextSalt, KDF)
   key = nextKey
   salt = nextSalt
   await writeSnapshot(snapshot)
 }
 
-export async function openVault(passphrase: string): Promise<BookSnapshot> {
+export async function openVault(username: string, password: string): Promise<BookSnapshot> {
   const raw = readRaw()
   if (!raw || !isEnvelope(raw)) throw new Error("absent")
   const envelope = JSON.parse(raw) as Envelope
   if (envelope.m > 65536 || envelope.t > 5 || envelope.p !== 1) throw new Error("params")
   const nextSalt = fromB64(envelope.salt)
-  const nextKey = await derive(passphrase, nextSalt, envelope)
+  const nextKey = await derive(password, username, nextSalt, envelope)
   const json = await decrypt(envelope, nextKey)
   const snapshot = parseSnapshot(json)
   key = nextKey
@@ -107,16 +107,18 @@ export async function writeSnapshot(snapshot: BookSnapshot) {
 }
 
 async function derive(
-  passphrase: string,
+  password: string,
+  username: string,
   nextSalt: Uint8Array,
   cost: { t: number; m: number; p: number },
 ) {
-  const raw = await argon2idAsync(passphrase, nextSalt, {
+  const raw = await argon2idAsync(password, nextSalt, {
     t: cost.t,
     m: cost.m,
     p: cost.p,
     dkLen: 32,
     asyncTick: 50,
+    personalization: username,
   })
   try {
     return await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, [
