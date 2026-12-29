@@ -6,11 +6,12 @@ import { BOOKS } from "@/lib/finance/catalog"
 import { capitalize, monthLabel, shiftMonth } from "@/lib/finance/dates"
 import { formatCents } from "@/lib/finance/money"
 import { analyze } from "@/lib/finance/analyze"
-import { bookOrigin, useBook } from "@/lib/finance/store"
+import { forgetSharedCopy, useBook } from "@/lib/finance/store"
 import type { BookId } from "@/lib/finance/types"
 
 export function TenueApp() {
   useEffect(() => {
+    forgetSharedCopy()
     void useBook.persist.rehydrate()
   }, [])
   return <Book />
@@ -21,34 +22,19 @@ function Book() {
   const month = useBook((state) => state.month)
   const entries = useBook((state) => state.entries)
   const decisions = useBook((state) => state.decisions)
-  const bannerOff = useBook((state) => state.bannerOff)
   const setBook = useBook((state) => state.setBook)
   const setMonth = useBook((state) => state.setMonth)
   const clearBook = useBook((state) => state.clearBook)
-  const restoreSample = useBook((state) => state.restoreSample)
-  const dismissBanner = useBook((state) => state.dismissBanner)
 
   const [confirmClear, setConfirmClear] = useState(false)
-  const [confirmRestore, setConfirmRestore] = useState(false)
 
-  const origin = bookOrigin(entries, book)
-  const showBanner = (origin === "sample" || origin === "mixed") && !bannerOff[book]
   const analysis = analyze({ entries, book, month, decisions })
+  const hasLines = entries.some((entry) => entry.book === book)
 
   function chooseBook(next: BookId) {
     setConfirmClear(false)
-    setConfirmRestore(false)
     setBook(next)
   }
-
-  const footer =
-    origin === "sample"
-      ? "Les chiffres de cette page sont l'exemple. Ils restent sur cet appareil."
-      : origin === "mixed"
-        ? "Une partie de ce livre est encore l'exemple. Rien n'est envoyé."
-        : origin === "own"
-          ? "Ces chiffres restent sur cet appareil."
-          : "Ce livre est vide. Ce que vous ajoutez reste sur cet appareil."
 
   return (
     <main className="min-h-dvh bg-paper px-4 py-8 text-ink sm:px-8 sm:py-12">
@@ -74,39 +60,6 @@ function Book() {
             ))}
           </div>
         </header>
-
-        {showBanner ? (
-          <div className="mt-8 max-w-prose">
-            <p>{origin === "sample" ? BOOKS[book].sampleNote : "L'exemple est encore dans ce livre, mélangé à vos lignes."}</p>
-            {confirmClear ? (
-              <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2">
-                <p>Effacer toutes les lignes de ce livre ?</p>
-                <button
-                  type="button"
-                  className={primaryBtn}
-                  onClick={() => {
-                    clearBook()
-                    setConfirmClear(false)
-                  }}
-                >
-                  Effacer
-                </button>
-                <button type="button" className={quietBtn} onClick={() => setConfirmClear(false)}>
-                  Annuler
-                </button>
-              </div>
-            ) : (
-              <div className="mt-1 flex flex-wrap gap-x-6">
-                <button type="button" className={quietBtn} onClick={() => setConfirmClear(true)}>
-                  Effacer l'exemple
-                </button>
-                <button type="button" className={quietBtn} onClick={dismissBanner}>
-                  Masquer ce message
-                </button>
-              </div>
-            )}
-          </div>
-        ) : null}
 
         <div className="mt-10 flex items-baseline justify-between gap-3">
           <button
@@ -141,27 +94,31 @@ function Book() {
         <Reading key={`reading-${book}`} />
 
         <footer className="mt-16 max-w-prose border-t border-line pt-6">
-          <p className="text-sm text-muted">{footer}</p>
-          {confirmRestore ? (
+          <p className="text-sm text-muted">
+            {hasLines
+              ? "Ces lignes restent dans cet onglet. Fermer l'onglet les efface. Une autre personne qui ouvre le lien part d'un livre vide."
+              : "Ce livre est vide. Ce que vous ajoutez reste dans cet onglet, et disparaît quand vous le fermez. Rien n'est envoyé."}
+          </p>
+          {confirmClear ? (
             <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2">
-              <p>Remplacer ce livre par l'exemple ?</p>
+              <p>Effacer les lignes de ce livre dans cet onglet ?</p>
               <button
                 type="button"
                 className={primaryBtn}
                 onClick={() => {
-                  restoreSample()
-                  setConfirmRestore(false)
+                  clearBook()
+                  setConfirmClear(false)
                 }}
               >
-                Remplacer
+                Effacer
               </button>
-              <button type="button" className={quietBtn} onClick={() => setConfirmRestore(false)}>
+              <button type="button" className={quietBtn} onClick={() => setConfirmClear(false)}>
                 Annuler
               </button>
             </div>
           ) : (
-            <button type="button" className={`${quietBtn} mt-2`} onClick={() => setConfirmRestore(true)}>
-              Recharger l'exemple
+            <button type="button" className={`${quietBtn} mt-2`} onClick={() => setConfirmClear(true)}>
+              Vider ce livre
             </button>
           )}
         </footer>

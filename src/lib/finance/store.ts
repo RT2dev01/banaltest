@@ -1,6 +1,5 @@
 import { create } from "zustand"
-import { persist } from "zustand/middleware"
-import { sampleEntries } from "./sample.ts"
+import { createJSONStorage, persist } from "zustand/middleware"
 import type { BookId, Decision, Entry } from "./types.ts"
 
 type Draft = Omit<Entry, "id" | "book">
@@ -10,7 +9,6 @@ type Persisted = {
   month: string
   entries: Entry[]
   decisions: Decision[]
-  bannerOff: Record<BookId, boolean>
 }
 
 type Store = Persisted & {
@@ -23,17 +21,37 @@ type Store = Persisted & {
   retain: (input: { category: string; direction: "up" | "down"; targetCents: number }) => void
   forget: (category: string, direction: "up" | "down") => void
   clearBook: () => void
-  restoreSample: () => void
-  dismissBanner: () => void
   clearNotice: () => void
 }
 
 const initial: Persisted = {
   book: "atelier",
   month: "2026-12",
-  entries: sampleEntries,
+  entries: [],
   decisions: [],
-  bannerOff: { foyer: false, atelier: false },
+}
+
+const memory = new Map<string, string>()
+
+const tabStorage = {
+  getItem: (name: string) => {
+    if (typeof window === "undefined") return memory.get(name) ?? null
+    return window.sessionStorage.getItem(name)
+  },
+  setItem: (name: string, value: string) => {
+    if (typeof window === "undefined") {
+      memory.set(name, value)
+      return
+    }
+    window.sessionStorage.setItem(name, value)
+  },
+  removeItem: (name: string) => {
+    if (typeof window === "undefined") {
+      memory.delete(name)
+      return
+    }
+    window.sessionStorage.removeItem(name)
+  },
 }
 
 export const useBook = create<Store>()(
@@ -117,31 +135,14 @@ export const useBook = create<Store>()(
         set((state) => ({
           entries: state.entries.filter((entry) => entry.book !== book),
           decisions: state.decisions.filter((decision) => decision.book !== book),
-          bannerOff: { ...state.bannerOff, [book]: true },
-          notice: "Livre vidé.",
-        }))
-      },
-      restoreSample: () => {
-        const book = get().book
-        const fresh = sampleEntries.filter((entry) => entry.book === book)
-        set((state) => ({
-          entries: [...state.entries.filter((entry) => entry.book !== book), ...fresh],
-          decisions: state.decisions.filter((decision) => decision.book !== book),
-          bannerOff: { ...state.bannerOff, [book]: false },
-          month: "2026-12",
-          notice: "Exemple rechargé.",
-        }))
-      },
-      dismissBanner: () => {
-        const book = get().book
-        set((state) => ({
-          bannerOff: { ...state.bannerOff, [book]: true },
+          notice: "Livre vidé sur cet onglet.",
         }))
       },
       clearNotice: () => set({ notice: "" }),
     }),
     {
-      name: "tenue-livre",
+      name: "tenue-session",
+      storage: createJSONStorage(() => tabStorage),
       skipHydration: true,
       version: 1,
       partialize: (state): Persisted => ({
@@ -149,20 +150,16 @@ export const useBook = create<Store>()(
         month: state.month,
         entries: state.entries,
         decisions: state.decisions,
-        bannerOff: state.bannerOff,
       }),
     },
   ),
 )
 
-export function bookOrigin(entries: Entry[], book: BookId): "empty" | "sample" | "mixed" | "own" {
-  const rows = entries.filter((entry) => entry.book === book)
-  if (rows.length === 0) return "empty"
-  const sampleIds = new Set(
-    sampleEntries.filter((entry) => entry.book === book).map((entry) => entry.id),
-  )
-  const sampleCount = rows.filter((entry) => sampleIds.has(entry.id)).length
-  if (sampleCount === 0) return "own"
-  if (sampleCount === rows.length && rows.length === sampleIds.size) return "sample"
-  return "mixed"
+export function forgetSharedCopy() {
+  if (typeof window === "undefined") return
+  try {
+    window.localStorage.removeItem("tenue-livre")
+  } catch {
+    // Navigateur privé: rien à effacer.
+  }
 }
